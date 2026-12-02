@@ -1,0 +1,59 @@
+name: Hardening script checks
+on:
+  push:
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/hardening-checks.yml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/hardening-checks.yml'
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell syntax and backup behavior in temporary directories
+        shell: bash
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          export HOME="$(mktemp -d)"
+          dest=$(mktemp -d)
+          printf 'restore test\n' > "$HOME/sample"
+          touch "$dest/destination-only"
+          bash scripts/backup_home.sh "$dest"
+          test ! -e "$dest/sample"
+          bash scripts/backup_home.sh --apply "$dest"
+          cmp "$HOME/sample" "$dest/sample"
+          test -e "$dest/destination-only"
+          bash scripts/backup_home.sh --delete "$dest"
+          test -e "$dest/destination-only"
+          bash scripts/backup_home.sh --apply --delete "$dest"
+          test ! -e "$dest/destination-only"
+          if bash scripts/backup_home.sh --apply /dev/null/invalid > "$RUNNER_TEMP/backup-error" 2>&1; then exit 1; fi
+          if grep -q 'Backup completed successfully' "$RUNNER_TEMP/backup-error"; then exit 1; fi
+      - name: Check journal reports for public-key and password logins
+        shell: bash
+        run: |
+          for method in publickey password; do
+            echo "Accepted $method for example-lab from 192.0.2.10 port 51000 ssh2" | systemd-cat -t sshd
+          done
+          sudo journalctl --sync
+          output=$(sudo bash scripts/log_report.sh)
+          file=${output#Security log summary saved to: }
+          for method in publickey password; do
+            sudo grep -F "Accepted $method for example-lab" "$file"
+          done
+      - name: Check the SSH firewall rule is installed before enabling UFW
+        shell: bash
+        run: |
+          bin=$(mktemp -d)
+          printf '#!/bin/sh\nexec "$@"\n' > "$bin/sudo"
+          printf '#!/bin/sh\necho "$*" >> "$UFW_LOG"\n' > "$bin/ufw"
+          chmod +x "$bin/sudo" "$bin/ufw"
+          export PATH="$bin:$PATH" UFW_LOG="$RUNNER_TEMP/ufw-log"
+          export SSH_CONNECTION="192.0.2.10 51000 192.0.2.20 2244"
+          bash scripts/firewall_setup.sh 2222
+          diff -u <(printf '%s\n' 'allow 2222/tcp' 'allow 2244/tcp' 'default deny incoming' 'default allow outgoing' 'enable' 'status verbose') "$UFW_LOG"

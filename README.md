@@ -30,24 +30,21 @@
 ---
 
 ## 4. Secure SSH Access
-- Change default SSH port.
-- Disable root login (`PermitRootLogin no`).
-- Use key-based authentication (`ssh-keygen`).
-- Install and configure `fail2ban`.
-- **Script:** `secure_ssh.sh` – applies recommended SSH settings.
+These steps target a key-only Ubuntu/Debian host running `ssh.service`. They disable password and keyboard-interactive login. Hosts that use PAM prompts for MFA need their own policy. If the host does not need an SSH server, skip these steps.
 
----
+1. Keep your current admin session open and have console access for recovery. Identify the server's actual listening port using `sudo ss -ltnp`. In an SSH session the last field of `echo "$SSH_CONNECTION"` is its server-side port.
+2. From a second terminal, sign in as a **non-root** admin using the command below. Replace the port, account and host. Run `sudo -v` after connecting. Disabling connection sharing ensures this is a fresh authentication.
+   ```bash
+   ssh -o ControlPath=none -o PreferredAuthentications=publickey -o BatchMode=yes -p 2222 admin@example-host
+   ```
+3. Run `sudo bash scripts/secure_ssh.sh`. It saves the previous guide-owned snippet, validates syntax with `sshd -t`, checks global settings with `sshd -T`, and reloads SSH. Repeat the fresh login and sudo test before typing `VERIFIED`. Entering anything else or pressing Ctrl+C at the prompt restores the prior settings. Save the rollback commands printed before the change in case you need the console.
+4. If you use `Match` rules, inspect the policy for each relevant connection using `sudo sshd -T -C user=admin,host=client.example,addr=192.0.2.10` with your actual connection details. Global settings alone cannot confirm per-user exceptions.
 
 ## 5. Configure Firewall
-- Install and enable UFW or firewalld.
-- Default deny incoming, allow outgoing.
 
-    sudo ufw default deny incoming
-    sudo ufw default allow outgoing
-    sudo ufw allow 22/tcp
-    sudo ufw enable
-
-- **Script:** `firewall_setup.sh` – applies recommended firewall rules.
+- On Ubuntu/Debian, [firewall_setup.sh](scripts/firewall_setup.sh) allows the supplied SSH port(s) before enabling UFW. It also allows the current session's server port when `SSH_CONNECTION` is available. Supply the port explicitly when running from a console or through sudo.
+- For a host **already listening on 2222**, run `bash scripts/firewall_setup.sh 2222`. Substitute your actual port. Add any other required inbound service rules before enabling UFW.
+- Keep the original SSH session open. Check `sudo ufw status verbose` and repeat the fresh login from step 2. If the firewall blocks it, allow the correct port from the open session or console and retest. If you changed ports, keep the old SSH rule until the new connection succeeds.
 
 ---
 
@@ -77,7 +74,9 @@
 - Use `journalctl` and `/var/log/*` for system/app logs.
 - Configure log rotation (e.g., `logrotate`).
 - Consider remote/centralized logging.
-- **Script:** `log_report.sh` – generates a daily security log summary.
+- Run `sudo bash scripts/log_report.sh` to summarize the previous 24 hours. It reads the system journal, falling back to Ubuntu/Debian text logs and recent numbered rotations (plain or gzip; Python 3.7+ required for this fallback). SSH successes include password and public-key logins.
+- Sanitized example: `Dec  2 10:04:51 lab-host sshd[1234]: Accepted publickey for analyst from 192.0.2.10 port 51000 ssh2: ED25519 SHA256:REDACTED`.
+- Each section identifies its source. Zero matches is a result for the available records. An unreadable source marks coverage unknown and causes a nonzero exit. Inspect the private report under `/var/log/security_reports/`.
 
 ---
 
@@ -102,7 +101,22 @@
 - Use `rsync` for local/remote backups.
 - Schedule backups with `cron` or `systemd` timers.
 - Test restoration regularly.
-- **Script:** `backup_home.sh` – backs up the home directory to a chosen location.
+- Run [backup_home.sh](scripts/backup_home.sh) as the user whose home directory you want to copy. Use a dedicated destination outside the source tree. A local directory or an SSH destination such as `user@host:/backups/analyst/` works.
+- `bash scripts/backup_home.sh /mnt/backup/analyst/` previews the copy. Review the itemized output, then add `--apply` to copy. Scheduled jobs must also pass `--apply`. Destination-only files are preserved by default.
+- For an exact mirror of included files, preview with `--delete` first. Inspect all deletion entries before rerunning with `--apply --delete`. A mirror propagates accidental source deletions, so keep separate backup generations if you need recovery history.
+- **Restore drill (local example).** With the backup drive mounted, set `dest` to its dedicated directory. Create a unique test file, back it up, restore it to a temporary directory and compare hashes. Use a source outside the excluded Downloads and cache directories.
+
+  ```bash
+  dest=/mnt/backup/analyst
+  sample=$(mktemp "$HOME/restore-test.XXXXXXXX")
+  printf 'Recovery check\n' > "$sample"
+  bash scripts/backup_home.sh "$dest/" &&
+    bash scripts/backup_home.sh --apply "$dest/" &&
+    restored=$(mktemp -d) &&
+    cp -- "$dest/${sample##*/}" "$restored/" &&
+    sha256sum -- "$sample" "$restored/${sample##*/}" &&
+    cmp -- "$sample" "$restored/${sample##*/}" && echo "Restore verified"
+  ```
 
 ---
 

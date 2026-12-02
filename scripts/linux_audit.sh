@@ -30,13 +30,10 @@ echo
 
 # 2. SSH configuration sanity
 echo -e "${YELLOW}[2] SSH Configuration:${NC}"
-if [ -f /etc/ssh/sshd_config ]; then
-    echo "PermitRootLogin: $(grep -Ei '^PermitRootLogin' /etc/ssh/sshd_config | awk '{print $2}')"
-    echo "PasswordAuthentication: $(grep -Ei '^PasswordAuthentication' /etc/ssh/sshd_config | awk '{print $2}')"
-    grep -Ei '^PermitRootLogin|^PasswordAuthentication' /etc/ssh/sshd_config >/dev/null || \
-        echo -e "${RED}Key SSH directives not explicitly set!${NC}"
+if command -v sshd >/dev/null 2>&1 && effective=$(sudo sshd -T); then
+    printf '%s\n' "$effective" | grep -E '^(port|permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) '
 else
-    echo -e "${RED}SSH configuration file not found!${NC}"
+    echo "Unable to read the effective OpenSSH configuration." >&2
 fi
 echo
 
