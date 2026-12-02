@@ -10,7 +10,7 @@ systemctl is-active --quiet ssh.service || { echo "Start ssh.service first." >&2
 exec 9>/run/lock/ssh-hardening-guide.lock
 flock -n 9 || { echo "Another SSH hardening session is active." >&2; exit 1; }
 sshd -t
-echo "Keep" this session open. From another terminal, test a non-root admin's key-only login and sudo access."
+echo "Keep this session open. From another terminal, test a non-root admin's key-only login and sudo access."
 read -r -p "Type KEY-TESTED after that login succeeds: " answer
 [[ $answer == KEY-TESTED ]] || exit 1
 

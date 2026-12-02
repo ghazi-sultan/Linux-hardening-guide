@@ -14,7 +14,7 @@ jobs:
   ubuntu:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check shell syntax and backup behavior in temporary directories
         shell: bash
         run: |
@@ -57,3 +57,22 @@ jobs:
           export SSH_CONNECTION="192.0.2.10 51000 192.0.2.20 2244"
           bash scripts/firewall_setup.sh 2222
           diff -u <(printf '%s\n' 'allow 2222/tcp' 'allow 2244/tcp' 'default deny incoming' 'default allow outgoing' 'enable' 'status verbose') "$UFW_LOG"
+      - name: Verify a fresh key login and rollback on the disposable runner
+        shell: bash
+        run: |
+          sudo apt-get install -y openssh-server
+          sudo systemctl start ssh.service
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/lab-key"
+          mkdir -p -m 700 "$HOME/.ssh"
+          cat "$RUNNER_TEMP/lab-key.pub" >> "$HOME/.ssh/authorized_keys"
+          chmod 600 "$HOME/.ssh/authorized_keys"
+          login=(ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ControlPath=none -i "$RUNNER_TEMP/lab-key" "$USER@127.0.0.1")
+          "${login[@]}" sudo -n true
+          snippet=/etc/ssh/sshd_config.d/00-hardening-guide.conf
+          test ! -e "$snippet"
+          if printf 'KEY-TESTED\nCANCEL\n' | sudo bash scripts/secure_ssh.sh; then exit 1; fi
+          test ! -e "$snippet"
+          "${login[@]}" sudo -n true
+          printf 'KEY-TESTED\nVERIFIED\n' | sudo bash scripts/secure_ssh.sh
+          sudo sshd -T | grep -Fx 'passwordauthentication no'
+          "${login[@]}" sudo -n true
