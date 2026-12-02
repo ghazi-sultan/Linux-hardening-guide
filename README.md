@@ -25,7 +25,7 @@
 
     sudo usermod -aG sudo <username>
 
-- **Script:** `check_users.sh` – lists all accounts, highlights those with UID 0 or no password.
+- Use [check_users.sh](scripts/check_users.sh) to see active sessions. Use the account checks in [linux_audit.sh](scripts/linux_audit.sh) to identify UID 0 accounts and accounts with an empty password field.
 
 ---
 
@@ -132,12 +132,12 @@ These steps target a key-only Ubuntu/Debian host running `ssh.service`. They dis
 
 ## Bash Scripts in This Guide
 1. `update_system.sh` – Automates system update and cleanup.
-2. `check_users.sh` – Lists accounts and highlights insecure ones.
+2. [check_users.sh](scripts/check_users.sh) – Lists active user sessions with `who` and `w`.
 3. `secure_ssh.sh` – Applies secure SSH configuration.
 4. `firewall_setup.sh` – Configures recommended firewall rules.
 5. `disable_services.sh` – Interactively disables unnecessary services.
 6. `audit_filesystem.sh` – Checks for insecure file permissions.
 7. `log_report.sh` – Generates a daily log summary.
 8. `run_rkhunter.sh` – Runs a rootkit scan and emails results.
-9. `backup_home.sh` – Creates a backup of the home directory.
-10. `linux_audit.sh` – Performs a quick system security audit.
+9. [backup_home.sh](scripts/backup_home.sh) – Previews a home directory backup and copies files with `--apply`.
+10. [linux_audit.sh](scripts/linux_audit.sh) – Checks firewall and SSH settings, available updates, UID 0 accounts, empty password fields, and sudo access.
