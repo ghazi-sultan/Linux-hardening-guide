@@ -38,9 +38,10 @@ jobs:
         shell: bash
         run: |
           for method in publickey password; do
-            echo "Accepted $method for example-lab from 192.0.2.10 port 51000 ssh2" | systemd-cat -t sshd
+            sudo logger -t sshd -- "Accepted $method for example-lab from 192.0.2.10 port 51000 ssh2"
           done
           sudo journalctl --sync
+          sudo journalctl --system -t sshd --since "1 minute ago" --no-pager | grep -F "for example-lab"
           output=$(sudo bash scripts/log_report.sh)
           file=${output#Security log summary saved to: }
           for method in publickey password; do
